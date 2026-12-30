@@ -49,16 +49,11 @@ clean:
 		test-result.xml htmlcov fab.log .coverage __pycache__ \
 		*/__pycache__
 
-pep8:
-	flake8 --max-line-length=88 --extend-ignore=E203,E231 --exit-zero $(this_app)/*.py
-
-flake8: pep8
-
 lint:
-	pylint --msg-template="{path}:{line}: [{msg_id}({symbol}), {obj}] {msg}" \
-		--max-line-length=88 -r n $(this_app)/*.py || exit 0
+	ruff check
+	ruff format --check
 
-pylint: lint
+pep8 flake8 pylint: lint
 
 checkmetadata:
 	python3 setup.py check -s --restructuredtext
@@ -74,5 +69,5 @@ test: editable install_test_requirements pytest
 test_cov:
 	pytest --cov=$(this_app)
 
-black:
-	black .
+format black:
+	ruff format

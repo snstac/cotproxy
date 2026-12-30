@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright 2022 Greg Albrecht <oss@undef.net>
 #
@@ -29,17 +27,12 @@ __license__ = "Apache License, Version 2.0"
 if bool(os.environ.get("DEBUG")):
     LOG_LEVEL: int = logging.DEBUG
     LOG_FORMAT: logging.Formatter = logging.Formatter(
-        (
-            "%(asctime)s cotproxy %(levelname)s %(name)s.%(funcName)s:%(lineno)d - "
-            "%(message)s"
-        )
+        "%(asctime)s cotproxy %(levelname)s %(name)s.%(funcName)s:%(lineno)d - "
+        "%(message)s"
     )
-    logging.debug("cotproxy Debugging Enabled via DEBUG Environment Variable.")
 else:
-    LOG_LEVEL: int = logging.INFO
-    LOG_FORMAT: logging.Formatter = logging.Formatter(
-        ("%(asctime)s cotproxy %(levelname)s - %(message)s")
-    )
+    LOG_LEVEL = logging.INFO
+    LOG_FORMAT = logging.Formatter("%(asctime)s cotproxy %(levelname)s - %(message)s")
 
 DEFAULT_PASS_ALL: bool = False
 DEFAULT_AUTO_ADD: bool = False
