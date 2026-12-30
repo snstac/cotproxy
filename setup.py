@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright 2022 Greg Albrecht <oss@undef.net>
 #
@@ -37,7 +35,7 @@ __copyright__ = "Copyright 2022 Greg Albrecht"
 __license__ = "Apache License, Version 2.0"
 
 
-def publish():
+def publish() -> None:
     """Function for publishing package to pypi."""
     if sys.argv[-1] == "publish":
         os.system("python setup.py sdist")
@@ -48,7 +46,7 @@ def publish():
 publish()
 
 
-def read_readme(readme_file="README.rst") -> str:
+def read_readme(readme_file: str = "README.rst") -> str:
     """Read the contents of the README file for use as a long_description."""
     readme: str = ""
     this_directory = os.path.abspath(os.path.dirname(__file__))
@@ -78,7 +76,8 @@ setuptools.setup(
     long_description_content_type="text/x-rst",
     zip_safe=False,
     include_package_data=True,
-    install_requires=["pytak >= 7.3.0", "aiohttp >= 3.9, < 4"],
+    python_requires=">=3.11",
+    install_requires=["pytak>=7.6", "aiohttp>=3.9,<4", "defusedxml>=0.7.1"],
     classifiers=[
         "Programming Language :: Python",
         "License :: OSI Approved :: Apache Software License",

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright 2022 Greg Albrecht <oss@undef.net>
 #
@@ -19,25 +17,15 @@
 """COTProxy Utils."""
 
 import argparse
-from configparser import ConfigParser, SectionProxy
 import csv
-from enum import unique
 import json
 import logging
 import os
 import urllib.request
-
-from collections import Counter
-from typing import Union
-from urllib.request import Request
-
-with_pandas: bool = False
-try:
-    import pandas as pd
-
-    with_pandas = True
-except:
-    pass
+from collections.abc import Iterable, Iterator, Mapping
+from configparser import ConfigParser, SectionProxy
+from urllib.error import HTTPError
+from urllib.parse import quote
 
 import cotproxy
 
@@ -47,7 +35,6 @@ __license__ = "Apache License, Version 2.0"
 
 
 class CPAPI:
-
     """API Wrapper class for COTProxyWeb."""
 
     _logger = logging.getLogger(__name__)
@@ -68,269 +55,164 @@ class CPAPI:
         self._logger.info("Using URL %s with Known Craft %s", self.url, kc_file)
 
     def request(
-        self, endpoint: str, payload: dict, method: Union[str, None] = None
-    ) -> Request:
-        """
-        Handles making a call to one of the COTProxy API endpoints.
+        self, endpoint: str, payload: Mapping[str, object], method: str | None = None
+    ) -> None:
+        """Send a JSON payload and release the response."""
+        req = urllib.request.Request(
+            f"{self.url}/{endpoint}/",
+            data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json; charset=utf-8"},
+            method=method,
+        )
+        with urllib.request.urlopen(req, timeout=10) as response:
+            self._logger.debug("API response: %s", response.status)
 
-        Parameters
-        ----------
-        endpoint : `str`
-            API endpoint path (e.g. 'tf', 'co')
-        payload : `dict`
-            Key/Value data to delivery to endpoint.
-
-        Returns
-        -------
-        `urllib.request.Request`
-            Results of `urlopen()` call.
-        """
-        url = f"{self.url}/{endpoint}/"
-
-        json_payload = json.dumps(payload)
-        json_payload_b = json_payload.encode("utf-8")  # needs to be bytes
-
-        req = urllib.request.Request(url, method=method)
-        req.add_header("Content-Type", "application/json; charset=utf-8")
-
-        response = urllib.request.urlopen(req, json_payload_b)
-        self._logger.debug(response)
-        return response
-
-    def create_cotobject(self, payload: dict) -> bool:
-        """
-        Creates a COT Object.
-
-        Parameters
-        ----------
-        payload : `dict`
-            Data to use to populate the COT Object.
-
-        Returns
-        -------
-        `bool`
-            True if COT Object creation was successful.
-        """
-        endpoint: str = "co"
-        cot_uid: str = payload.get("cot_uid")
-        if self.exists(endpoint, cot_uid):
+    def create_cotobject(self, payload: Mapping[str, object]) -> bool:
+        uid = payload.get("cot_uid")
+        if not isinstance(uid, str) or not uid:
+            return False
+        if self.exists("co", uid):
             return True
         try:
-            self.request(endpoint, payload)
-            self._logger.info("Created COTObject: %s", cot_uid)
-        except Exception as exc:
+            self.request("co", payload)
+        except OSError as exc:
+            self._logger.warning("Unable to create object: %s", exc)
             return False
         return True
 
-    def create_transform(self, payload: dict) -> bool:
-        """
-        Creates a COT Object.
-
-        Parameters
-        ----------
-        payload : `dict`
-            Data to use to populate the COT Object.
-
-        Returns
-        -------
-        `bool`
-            True if COT Object creation was successful.
-        """
-        cot_uid: str = payload.get("cot_uid")
+    def create_transform(self, payload: Mapping[str, object]) -> bool:
         try:
             self.request("tf", payload)
-            self._logger.info("Created Transform for: %s", cot_uid)
-        except Exception as exc:
+        except OSError as exc:
+            self._logger.warning("Unable to create transform: %s", exc)
             return False
         return True
 
-    def create_iconset(self, uuid: str, name: str) -> Request:
-        """
-        Creates a COTProxy IconSet.
+    def create_iconset(self, uuid: str, name: str) -> None:
+        if not self.exists("iconset", uuid):
+            self.request("iconset", {"uuid": uuid, "name": name})
 
-        Parameters
-        ----------
-        uuid : `str`
-            UUID of the IconSet.
-        name : `str`
-            Name of the IconSet.
-
-        Returns
-        -------
-        `urllib.request.Request`
-            Results of `make_cp_request()` call.
-        """
-        endpoint: str = "iconset"
-        if self.exists(endpoint, uuid):
-            return
-        payload = {"uuid": uuid, "name": name}
-        self._logger.info("Creating IconSet %s/%s", uuid, name)
-        return self.request(endpoint, payload)
-
-    def create_icon(self, iconset_uuid: str, name: str) -> Request:
-        """
-        Creates a COTProxy Icon within an IconSet
-
-        Parameters
-        ----------
-        iconset_uuid : str
-            UUID of the IconSet to which to add this Icon.
-        name : str
-            Name of the icon file.
-
-        Returns
-        -------
-        `urllib.request.Request`
-            Results of `make_cp_request()` call.
-        """
-        endpoint: str = "icon"
-        if self.exists(endpoint, name):
-            return
-        payload: dict = {"iconset": iconset_uuid, "name": name}
-        self._logger.info("Creating Icon %s/%s", iconset_uuid, name)
-        return self.request(endpoint, payload)
+    def create_icon(self, iconset_uuid: str, name: str) -> None:
+        if not self.exists("icon", name):
+            self.request("icon", {"iconset": iconset_uuid, "name": name})
 
     def exists(self, endpoint: str, pkey: str) -> bool:
-        """
-        Determines if a _ already exists for the given Primary Key.
-
-        Parameters
-        ----------
-        pkey : `str`
-            Primary Key of _ to test for.
-
-        Returns
-        -------
-        `bool`
-            True if existing _ exists, False otherwise.
-        """
         if not pkey:
             return False
-
         try:
-            url = "/".join([self.url, endpoint, pkey])
-            urllib.request.urlopen(url)
-        except urllib.request.HTTPError as exc:
+            url = f"{self.url}/{endpoint}/{quote(pkey, safe='')}"
+            with urllib.request.urlopen(url, timeout=10):
+                return True
+        except HTTPError as exc:
             if exc.code == 404:
                 return False
-            else:
-                raise
-        return True
+            raise
 
     def seed_icons(self) -> None:
-        """
-        Seeds Icon & IconSets from Known Craft file.
-
-        Parameters
-        ----------
-        """
-        for icon in [*Counter([x.get("ICON") for x in self.known_craft]).keys()]:
-            icon_split = icon.split("/")
-            if len(icon_split) > 1:
-                is_uid, is_name, icon_name = icon.split("/")
-                self.create_iconset(is_uid, is_name)
-                self.create_icon(is_uid, icon_name)
+        """Seed each complete icon path once, ignoring blank or partial paths."""
+        for icon in dict.fromkeys(row.get("ICON") for row in self.known_craft):
+            if not icon:
+                continue
+            parts = [part.strip() for part in icon.split("/")]
+            if len(parts) == 3 and all(parts):
+                uuid, name, filename = parts
+                self.create_iconset(uuid, name)
+                self.create_icon(uuid, filename)
 
     def seed_known_craft(self) -> None:
-        """
-        Seeds the COTProxy Transforms with an existing Known Craft file.
-
-        NB NB NB: Only works with ICAO-based known craft.
-
-        Parameters
-        ----------
-        known_craft : `list[dict]`
-            List of known craft dict entries.
-        """
         self.seed_icons()
         for craft in self.known_craft:
-            payload = create_cp_payload(craft)
-            cot_uid = payload.get("cot_uid")
-            if not self.exists("tf", cot_uid):
-                self.create_cotobject(payload)
+            try:
+                payload = create_cp_payload(craft)
+            except ValueError:
+                self._logger.warning("Skipping known craft without HEX")
+                continue
+            uid = str(payload["cot_uid"])
+            if not self.exists("tf", uid) and self.create_cotobject(payload):
                 self.create_transform(payload)
 
     def seed_faa_reg(self, seed_all: bool = False) -> None:
-        if not with_pandas:
+        try:
+            import pandas as pd
+        except ImportError:
             self._logger.warning(
-                "Pandas not installed, install with: python3 -m pip install cotproxy[with_pandas]"
+                "Install cotproxy[with_pandas] to seed FAA registrations"
             )
             return
 
-        endpoint: str = "co"
-        self._logger.info("Seeding with FAA Registration database")
-        faa_main = pd.read_csv("ReleasableAircraft/MASTER.TXT", dtype=str)
-        reduced_main = faa_main[
-            ["N-NUMBER", "TYPE REGISTRANT", "UNIQUE ID", "MODE S CODE HEX"]
+        faa_main = pd.read_csv(
+            "ReleasableAircraft/MASTER.TXT",
+            dtype=str,
+            usecols=["MODE S CODE HEX", "N-NUMBER"],
+        ).fillna("")
+        for _, row in faa_main.iterrows():
+            code = str(row["MODE S CODE HEX"]).strip()
+            number = str(row["N-NUMBER"]).strip()
+            if not code or not number:
+                continue
+            uid = f"ICAO-{code}"
+            if self.exists("co", uid):
+                payload = {"uid": uid, "cot_uid": uid, "n_number": f"N{number}"}
+                self.request(f"co/{uid}", payload, method="PUT")
+
+
+def _decode_lines(lines: Iterable[bytes]) -> Iterator[str]:
+    """Decode each physical line independently, leaving CSV quoting to csv."""
+    for index, line in enumerate(lines):
+        if index == 0:
+            line = line.removeprefix(b"\xef\xbb\xbf")
+        try:
+            yield line.decode("utf-8")
+        except UnicodeDecodeError:
+            yield line.decode("iso-8859-1")
+
+
+def read_known_craft(kc_file: str | None = None) -> list[dict[str, str]]:
+    """Normalize headers and missing columns, ignoring unnamed excess cells."""
+    with open(kc_file or cotproxy.DEFAULT_KNOWN_CRAFT_FILE, "rb") as csv_fd:
+        return [
+            {key.strip().upper(): value or "" for key, value in row.items() if key}
+            for row in csv.DictReader(_decode_lines(csv_fd))
         ]
-        # make sure indexes pair with number of rows
-        reset_main = reduced_main.reset_index()
-        for index, row in reset_main.iterrows():
-            cot_uid: str = f"ICAO-{row['MODE S CODE HEX']}".strip()
-            n_number: str = f"N{row['N-NUMBER']}".strip()
-            payload: dict = {
-                "uid": cot_uid,
-                "cot_uid": cot_uid,
-                "n_number": n_number,
-            }
-
-            if self.exists(endpoint, cot_uid):
-                self._logger.info("Updating COTObject: %s (%s)", cot_uid, n_number)
-                self.request(f"{endpoint}/{cot_uid}", payload, method="PUT")
 
 
-def read_known_craft(kc_file: Union[str, None] = None) -> list:
-    """
-    Reads a known_craft file into an iterable list of Python dics.
-
-    Parameters
-    ----------
-    kc_file : `str`
-        Path to known_craft file to read-in.
-
-    Returns
-    -------
-    `list[dict]`
-        List of known_craft key/values.
-    """
-    kc_file: str = kc_file or cotproxy.DEFAULT_KNOWN_CRAFT_FILE
-    all_rows = []
-    with open(kc_file) as csv_fd:
-        reader = csv.DictReader(csv_fd)
-        for row in reader:
-            all_rows.append(row)
-    return all_rows
+def create_cp_payload(craft: Mapping[str, str | None]) -> dict[str, object]:
+    """Build the API payload without manufacturing an ICAO UID from a blank HEX."""
+    fields = {
+        key.lower().strip(): (value or "").strip()
+        for key, value in craft.items()
+        if key
+    }
+    code = fields.get("hex")
+    if not code:
+        raise ValueError("Missing known-craft HEX")
+    uid = f"ICAO-{code}"
+    return {
+        **fields,
+        "icon": fields.get("icon", "").split("/")[-1].strip(),
+        "cot_type": fields.get("cot", ""),
+        "uid": uid,
+        "cot_uid": uid,
+        "active": True,
+    }
 
 
-def create_cp_payload(craft: dict) -> dict:
-    """Creates Payload for COTProxyWeb API."""
-    craft: dict = {k.lower().strip(): v for k, v in craft.items()}
+def _seed(config: SectionProxy) -> None:
+    """Seed COTProxyWeb from a known-craft file."""
+    kc_file = config.get("KNOWN_CRAFT") or config.get(
+        "KNOWN_CRAFT_FILE", cotproxy.DEFAULT_KNOWN_CRAFT_FILE
+    )
+    if not os.path.isfile(kc_file):
+        logging.getLogger(__name__).error("File does not exist: %s", kc_file)
+        return
 
-    cot_uid: str = f"ICAO-{craft['hex']}"
-
-    craft["hex"] = craft["hex"].strip()
-    craft["icon"] = craft["icon"].split("/")[-1]
-    craft["cot_type"] = craft["cot"]
-    craft["uid"] = cot_uid
-    craft["cot_uid"] = cot_uid
-    craft["active"] = True
-
-    return craft
-
-
-def _seed(config):
-    """Seeds COTProxyWeb database from existing Known Craft file."""
-    kc_file: str = config.get("KNOWN_CRAFT", cotproxy.DEFAULT_KNOWN_CRAFT_FILE)
-    if not os.path.exists(kc_file):
-        logging.error("File does not exist: %s", kc_file)
-
-    cp_api = CPAPI(config.get("CPAPI_URL"), kc_file)
+    cp_api = CPAPI(config.get("CPAPI_URL", cotproxy.DEFAULT_CPAPI_URL), kc_file)
     cp_api.seed_known_craft()
     if config.getboolean("SEED_FAA_REG", cotproxy.DEFAULT_SEED_FAA_REG):
         cp_api.seed_faa_reg()
 
 
-def seed():
+def seed() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "-c",
@@ -344,23 +226,15 @@ def seed():
         "-s",
         "--KNOWN_CRAFT",
         dest="KNOWN_CRAFT",
-        default=cotproxy.DEFAULT_KNOWN_CRAFT_FILE,
+        default=None,
         type=str,
         help=f"Optional Known Craft CSV file. Default: {cotproxy.DEFAULT_KNOWN_CRAFT_FILE}",
     )
-    namespace = parser.parse_args()
-    cli_args = {k: v for k, v in vars(namespace).items() if v is not None}
-
-    # Read config:
-    env_vars = os.environ
-    config: ConfigParser = ConfigParser(env_vars)
-
-    config_file = cli_args.get("CONFIG_FILE")
-    if os.path.exists(config_file):
-        logging.info("Reading configuration from %s", config_file)
-        config.read(config_file)
-    else:
-        config.add_section("cotproxy")
-
-    config: SectionProxy = config["cotproxy"]
-    _seed(config)
+    args = parser.parse_args()
+    config = ConfigParser(os.environ, interpolation=None)
+    config.add_section("cotproxy")
+    config.read(args.CONFIG_FILE)
+    section = config["cotproxy"]
+    if args.KNOWN_CRAFT:
+        section["KNOWN_CRAFT"] = args.KNOWN_CRAFT
+    _seed(section)

@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 #
 # Copyright 2022 Greg Albrecht <oss@undef.net>
 #
@@ -26,27 +24,45 @@ Cursor On Target Transform Proxy
 :source: <https://github.com/ampledata/cotproxy>
 """
 
-from .constants import (  # NOQA
-    LOG_LEVEL,
-    LOG_FORMAT,
-    DEFAULT_PASS_ALL,
+from .classes import COTProxyWorker, NetListener, NetWorker
+from .constants import (
     DEFAULT_AUTO_ADD,
     DEFAULT_CPAPI_URL,
-    DEFAULT_SLEEP_INTERVAL,
-    DEFAULT_LISTEN_URL,
     DEFAULT_KNOWN_CRAFT_FILE,
+    DEFAULT_LISTEN_URL,
+    DEFAULT_PASS_ALL,
     DEFAULT_SEED_FAA_REG,
+    DEFAULT_SLEEP_INTERVAL,
+    LOG_FORMAT,
+    LOG_LEVEL,
 )
-
-from .classes import NetListener, NetWorker, COTProxyWorker  # NOQA
-
-from .functions import (  # NOQA
-    parse_cot,
-    transform_cot,
-    get_callsign,
-    parse_cot_multi,
+from .functions import (
     create_tasks,
+    get_callsign,
+    parse_cot,
+    parse_cot_multi,
+    transform_cot,
 )
+
+__all__ = [
+    "DEFAULT_AUTO_ADD",
+    "DEFAULT_CPAPI_URL",
+    "DEFAULT_KNOWN_CRAFT_FILE",
+    "DEFAULT_LISTEN_URL",
+    "DEFAULT_PASS_ALL",
+    "DEFAULT_SEED_FAA_REG",
+    "DEFAULT_SLEEP_INTERVAL",
+    "LOG_FORMAT",
+    "LOG_LEVEL",
+    "COTProxyWorker",
+    "NetListener",
+    "NetWorker",
+    "create_tasks",
+    "get_callsign",
+    "parse_cot",
+    "parse_cot_multi",
+    "transform_cot",
+]
 
 __author__ = "Greg Albrecht W2GMD <oss@undef.net>"
 __copyright__ = "Copyright 2022 Greg Albrecht"

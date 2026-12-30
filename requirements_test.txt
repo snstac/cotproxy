@@ -1,5 +1,10 @@
+pytest
 pytest-asyncio
 pytest-cov
-pylint
-flake8
-black
+pytest-socket
+cryptography>=39
+mypy
+types-defusedxml
+types-setuptools
+pandas-stubs
+ruff

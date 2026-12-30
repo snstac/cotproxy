@@ -53,7 +53,7 @@ Environment Variables. Configuration Parameters are as follows:
 
 * ``CPAPI_URL``: URL of COTProxyWeb API. Default = ``http://localhost:10415/``
 * ``LISTEN_URL``: Protocol, Local IP & Port to listen for CoT Events. Default = ``udp://0.0.0.0:8087``.
-* ``PASS_ALL``: If True, will pass everything, Transformed or not. Default = ``False``.
+* ``PASS_ALL``: Forward valid events without an active transform, including on API failure. Default = ``False``. Active transforms are forwarded once either way.
 * ``AUTO_ADD``: If True, will automatically create Transforms and Objects for all COT Events. Default = ``False``.
 
 Optional special parameters for importing legacy ``known_craft.csv`` files:
@@ -62,6 +62,16 @@ Optional special parameters for importing legacy ``known_craft.csv`` files:
 * ``SEED_FAA_REG``: [optional] If True, will set Tail/N-Number on seeded ICAO Hexs from FAA database. Default = ``True``.
 
 TLS & other configuration options, see: `PyTAK <https://github.com/ampledata/pytak#configuration-parameters>`_.
+
+Input limits
+------------
+
+The proxy accepts UTF-8 CoT XML up to 64 KiB per UDP datagram or
+``</event>``-terminated TCP frame, with at most 32 nested elements including
+``event``. UDP can carry adjacent events. Malformed XML, DTDs, declared
+entities and events without a nonblank UID are not forwarded.
+Known-craft CSV uses UTF-8 with ISO-8859-1 fallback per physical line.
+Rows without a HEX identifier are skipped.
 
 
 Example Config
@@ -148,6 +158,15 @@ Install from the Python Package Index (PyPI)::
 
 Developers
 ----------
+This branch requires Python 3.11+ and PyTAK 7.6+. To run the offline tests
+and checks from a checkout in a virtual environment::
+
+    $ python -m pip install -e . -r requirements_test.txt
+    $ pytest
+    $ ruff check
+    $ ruff format --check
+    $ mypy --strict .
+
 Install from GitHub source::
 
     $ git clone https://github.com/ampledata/cotproxy.git
@@ -181,9 +200,9 @@ PyEnv - Debian
 
 Once back in::
 
-    $ pyenv install 3.9.13
+    $ pyenv install 3.11.17
     ...Catch up on your expense reports, have a snack, stay hydrated...
-    $ pyenv shell 3.9.13
+    $ pyenv shell 3.11.17
     $ pyenv virtualenv pytakenv
     $ pyenv activate pytakenv
     $ python3 -m pip install --upgrade pip
@@ -253,10 +272,10 @@ reload your environment by running: ``source ~/.bash_profile``::
     export C_INCLUDE_PATH=/opt/sqlite/include
     export CPLUS_INCLUDE_PATH=/opt/sqlite/include
 
-5. Install Python 3.9 environment::
+5. Install Python 3.11 environment::
 
-    pyenv install 3.9.13
-    pyenv shell 3.9.13
+    pyenv install 3.11.17
+    pyenv shell 3.11.17
     pyenv virtualenv cpenv
 
 6. Install cotproxy::
